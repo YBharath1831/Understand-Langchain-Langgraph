@@ -1,8 +1,13 @@
-# LangGraph Customer Feedback Workflow
+# LangGraph and LangChain Workflows
 
-This folder contains [`langgrah.ipynb`](./langgrah.ipynb), a LangGraph notebook
-that classifies customer feedback, generates a recommendation, and requests
-human review when the assessed urgency or risk is high.
+This repository contains notebooks that demonstrate LangGraph and LangChain
+workflow patterns:
+
+- [`langgrah.ipynb`](./langgrah.ipynb) classifies customer feedback, generates a
+  recommendation, and requests human review when urgency or risk is high.
+- [`langchain.ipynb`](./langchain.ipynb) implements a multi-step customer
+  support agent that moves through warranty collection, issue classification,
+  and resolution. It also demonstrates handoffs between workflow steps.
 
 ## Requirements
 
@@ -13,21 +18,24 @@ human review when the assessed urgency or risk is high.
 
 ## Setup
 
-Open `langgrah.ipynb` and select the Python environment you want to use as its
-kernel. Install the notebook dependencies by running its first cell, or run
-this command in the selected environment:
+Open a notebook and select a Python environment to use as its kernel.
+The notebooks were configured with Python 3.11.
+
+For `langgrah.ipynb`, install the dependencies by running its first cell or
+run this command in the selected environment:
 
 ```powershell
 python -m pip install langchain langgraph langchain-google-genai langchain-community langchain-core
 ```
 
-Run the API-key cell next. It securely prompts for a key and sets
-`GOOGLE_GENAI_API_KEY` for the current notebook kernel. Do not paste the key
-into notebook source or commit it to source control.
+For `langchain.ipynb`, install and run the dependencies from the notebook.
+The notebook prompts for `GOOGLE_API_KEY` and initializes Gemini with
+`init_chat_model("google_genai:gemini-3.5-flash-lite")`.
 
-The model is configured in the notebook as `gemini-3.5-flash-lite`.
+Do not paste an API key into notebook source or commit it to source control.
+Both notebooks use `gemini-3.5-flash-lite`.
 
-## Workflow
+## Customer feedback workflow
 
 Run the notebook cells from top to bottom:
 
@@ -39,7 +47,7 @@ Run the notebook cells from top to bottom:
 6. If the graph pauses for human review, run the final cell to review the
    recommendation, enter an approval or replacement, and resume the graph.
 
-The graph follows this flow:
+`langgrah.ipynb` follows this flow:
 
 ```text
 START -> analyze_feedback -> recommend_action
@@ -52,6 +60,38 @@ START -> analyze_feedback -> recommend_action
 The analysis node returns sentiment, category, urgency, and risk. The
 recommendation node uses those values to suggest next steps. Human review is
 triggered only when urgency or risk is exactly `High`.
+
+## Customer support workflow and handoffs
+
+`langchain.ipynb` uses a stateful support agent to handle a conversation across
+three steps:
+
+```text
+warranty_collector -> issue_classifier -> resolution_specialist
+                              |
+                              +-- Handoff back to an earlier step if corrected
+```
+
+The notebook defines `SupportState.current_step` as the handoff property. It
+stores the active workflow step as one of:
+
+- `warranty_collector`
+- `issue_classifier`
+- `resolution_specialist`
+
+Each tool call can update `current_step` with `langgraph.types.Command`. The
+handoff occurs when:
+
+- `record_warranty_status` moves the conversation to `issue_classifier`.
+- `record_issue_type` moves the conversation to `resolution_specialist`.
+- `go_back_to_warranty` hands the conversation back to warranty verification.
+- `go_back_to_classification` hands the conversation back to issue
+  classification.
+
+The `apply_step_config` model middleware reads `current_step`, validates the
+required state, replaces the system prompt, and exposes only the tools for that
+step. `InMemorySaver` preserves the thread's state and completed handoffs
+between the notebook's turns.
 
 ## Checkpoint behavior
 
